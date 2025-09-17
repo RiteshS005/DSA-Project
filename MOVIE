@@ -1,0 +1,1738 @@
+import tkinter as tk
+from tkinter import ttk, messagebox, scrolledtext
+from collections import deque
+from dataclasses import dataclass, field
+from typing import List, Dict, Optional
+import threading
+import time
+
+
+# ==================== HELPER CLASS FOR SCROLLING ====================
+class ScrolledFrame(tk.Frame):
+    def __init__(self, parent, *args, **kwargs):
+        tk.Frame.__init__(self, parent, *args, **kwargs)
+
+        # Create a canvas and a vertical scrollbar
+        self.canvas = tk.Canvas(self, borderwidth=0, background=self['bg'], highlightthickness=0)
+        self.vsb = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+
+        # Create the inner frame where all the widgets will be placed
+        self.inner_frame = tk.Frame(self.canvas, background=self['bg'])
+
+        # Configure canvas to use the scrollbar and connect it to the scrollbar
+        self.canvas.configure(yscrollcommand=self.vsb.set)
+
+        # Place the canvas and scrollbar
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.vsb.pack(side="right", fill="y")
+
+        # Create a window on the canvas to hold the inner frame
+        self.canvas_window = self.canvas.create_window((0, 0), window=self.inner_frame, anchor="nw")
+
+        # Bind events to update the scroll region
+        self.inner_frame.bind("<Configure>", self.on_frame_configure)
+        self.canvas.bind("<Configure>", self.on_canvas_configure)
+
+        # Handle mouse wheel scrolling
+        self.canvas.bind_all("<MouseWheel>", self.on_mouse_wheel)
+
+    def on_frame_configure(self, event):
+        """Reset the scroll region to encompass the inner frame"""
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+
+    def on_canvas_configure(self, event):
+        """Update the canvas window's width to match the canvas's width"""
+        canvas_width = event.width
+        self.canvas.itemconfig(self.canvas_window, width=canvas_width)
+
+    def on_mouse_wheel(self, event):
+        """Handles mouse wheel scrolling for the canvas"""
+        self.canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+
+
+# ==================== HIGHLIGHTED DSA FUNCTIONS - DO NOT MODIFY ====================
+# BST Node - Binary Search Tree Data Structure
+@dataclass
+class MovieNode:
+    name: str
+    showtimes: Dict[str, Dict[str, int]]  # { "10AM": {"Normal": 5, "Recliner": 3}, ... }
+    left: Optional['MovieNode'] = None
+    right: Optional['MovieNode'] = None
+
+
+# BST for Movies - Binary Search Tree Implementation
+class MovieBST:
+    def __init__(self):
+        self.root = None
+
+    # INSERT - BST Insertion Algorithm (Recursive)
+    def insert(self, name, showtimes):
+        def _insert(node, name, showtimes):
+            if node is None:
+                return MovieNode(name, showtimes)
+            if name < node.name:
+                node.left = _insert(node.left, name, showtimes)
+            else:
+                node.right = _insert(node.right, name, showtimes)
+            return node
+        self.root = _insert(self.root, name, showtimes)
+
+    # INORDER TRAVERSAL - BST Inorder Traversal (Left-Root-Right)
+    def inorder(self):
+        result = []
+        def _inorder(node):
+            if node:
+                _inorder(node.left)
+                result.append(node)
+                _inorder(node.right)
+        _inorder(self.root)
+        return result
+
+    # SEARCH - BST Search Algorithm (Iterative)
+    def search(self, name):
+        node = self.root
+        while node:
+            if node.name == name:
+                return node
+            node = node.left if name < node.name else node.right
+        return None
+
+
+# Booking System - Stack & Queue Data Structures Implementation
+class MovieBooking:
+    def __init__(self):
+        # DSA DATA STRUCTURES - DO NOT MODIFY
+        self.bst = MovieBST()  # Binary Search Tree for movie storage
+        self.stack = []  # Stack for undo functionality (LIFO)
+        self.queue = deque()  # Queue for waiting list (FIFO)
+
+        # Initialize movies with showtimes + seat inventory (BST INSERTIONS)
+        self.bst.insert("Demon Slayer : Kimetsu no Yaiba", {
+            "11AM": {"Normal": 4, "Recliner": 2},
+            "3PM": {"Normal": 4, "Recliner": 2}
+        })
+        self.bst.insert("The Conjuring : Last Rites", {
+            "10AM": {"Normal": 5, "Recliner": 3},
+            "1PM": {"Normal": 5, "Recliner": 3}
+        })
+        self.bst.insert("War 2", {
+            "11AM": {"Normal": 4, "Recliner": 2},
+            "3PM": {"Normal": 4, "Recliner": 2}
+        })
+        self.bst.insert("Vash Level 2", {
+            "12:30PM": {"Normal": 3, "Recliner": 2},
+            "4:30PM": {"Normal": 3, "Recliner": 2}
+        })
+        # Initialize GUI
+        self.root = tk.Tk()
+        self.root.title("🎬 CineMagic Pro - Ultimate Movie Experience")
+        self.root.geometry("1200x800")
+        self.root.configure(bg="#000000")
+
+        # Set minimum size
+        self.root.minsize(1000, 700)
+
+        # Custom fonts - Use Arial as fallback to avoid font issues
+        self.title_font = ("Arial", 24, "bold")
+        self.header_font = ("Arial", 16, "bold")
+        self.button_font = ("Arial", 12, "bold")
+        self.normal_font = ("Arial", 11)
+        self.food_font = ("Arial", 11)
+
+        # Updated colors for professional dark theme inspired by Zomato District
+        self.bg_color = "#000000"
+        self.card_bg = "#1a1a1a"
+        self.text_color = "#ffffff"
+        self.secondary_text = "#b3b3b3"
+        self.primary_color = "#ff2d55"
+        self.accent_green = "#00ff7f"
+        self.accent_red = "#ff4757"
+        self.footer_bg = "#0a0a0a"
+
+        # Style configuration for ttk widgets
+        style = ttk.Style(self.root)
+        style.theme_use('clam')
+        style.configure("TCombobox", fieldbackground=self.card_bg, background=self.card_bg, foreground=self.text_color, arrowcolor=self.text_color)
+        style.map("TCombobox", fieldbackground=[('readonly', self.card_bg)])
+        style.configure("Vertical.TScrollbar", troughcolor=self.bg_color, background=self.card_bg, bordercolor=self.card_bg, arrowcolor=self.text_color)
+
+        # Variables
+        self.selected_movie = tk.StringVar()
+        self.selected_showtime = tk.StringVar()
+        self.selected_seat_type = tk.StringVar(value="Normal")
+        self.ticket_quantity = tk.IntVar(value=1)
+        self.food_vars = {}
+        self.current_step = "movies"
+        self.booking_status = tk.StringVar(value="pending")  # New variable to track booking status
+
+        # Food menu (Updated to remove last two items)
+        self.food_menu = {
+            "🍿 Popcorn (Large)": 160,
+            "🥤 Mega Soda": 80,
+            "🍫 Chocolate Combo": 150,
+            "🌭 Gourmet Hot Dog": 90,
+            "🍦 Ice Cream Sundae": 70,
+            "🍟 Loaded Fries": 120,
+        }
+
+        # Create UI
+        self.setup_ui()
+
+    def setup_ui(self):
+        # Main container
+        main_container = tk.Frame(self.root, bg=self.bg_color)
+        main_container.pack(fill=tk.BOTH, expand=True, padx=40, pady=40)
+
+        # Header
+        header_frame = tk.Frame(main_container, bg=self.bg_color)
+        header_frame.pack(fill=tk.X, pady=(0, 20))
+
+        title_label = tk.Label(
+            header_frame,
+            text="🎬 CineMagic Pro",
+            font=self.title_font,
+            fg=self.primary_color,
+            bg=self.bg_color
+        )
+        title_label.pack()
+
+        subtitle = tk.Label(
+            header_frame,
+            text="The Ultimate Movie Experience",
+            font=self.normal_font,
+            fg=self.secondary_text,
+            bg=self.bg_color
+        )
+        subtitle.pack()
+
+        # Progress indicator
+        self.progress_frame = tk.Frame(header_frame, bg=self.bg_color)
+        self.progress_frame.pack(pady=20)
+
+        steps = ["Movies", "Seating", "Food", "Confirm"]
+        self.step_labels = {}
+
+        for i, step in enumerate(steps):
+            step_frame = tk.Frame(self.progress_frame, bg=self.bg_color)
+            step_frame.pack(side=tk.LEFT, padx=15)
+
+            step_num = tk.Label(
+                step_frame,
+                text=f"{i + 1}",
+                font=self.header_font,
+                fg=self.secondary_text,
+                bg=self.bg_color,
+                width=2
+            )
+            step_num.pack()
+
+            step_name = tk.Label(
+                step_frame,
+                text=step,
+                font=self.normal_font,
+                fg=self.secondary_text,
+                bg=self.bg_color
+            )
+            step_name.pack()
+
+            self.step_labels[step.lower()] = (step_num, step_name)
+
+        # Highlight first step
+        self.update_progress_indicator()
+
+        # Content area
+        # Use a ScrolledFrame for the main content area
+        self.content_frame = ScrolledFrame(main_container, bg=self.bg_color)
+        self.content_frame.pack(fill=tk.BOTH, expand=True)
+
+        # Create all steps inside the scrolled frame's inner frame
+        self.create_movies_step(self.content_frame.inner_frame)
+        self.create_seating_step(self.content_frame.inner_frame)
+        self.create_food_step(self.content_frame.inner_frame)
+        self.create_confirmation_step(self.content_frame.inner_frame)
+        self.create_manage_bookings_step(self.content_frame.inner_frame)
+
+        # Show movies step initially
+        self.show_step("movies")
+
+        # Footer
+        footer_frame = tk.Frame(main_container, bg=self.footer_bg, height=50)
+        footer_frame.pack(fill=tk.X, side=tk.BOTTOM)
+        footer_frame.pack_propagate(False)
+
+        status_label = tk.Label(
+            footer_frame,
+            text="🎬 Welcome to CineMagic Pro - Select a movie to begin your booking journey!",
+            font=self.normal_font,
+            fg=self.secondary_text,
+            bg=self.footer_bg
+        )
+        status_label.pack(side=tk.LEFT, padx=20)
+        self.status_label = status_label
+
+    def update_progress_indicator(self):
+        steps = ["movies", "seating", "food", "confirmation"]
+        for i, step in enumerate(steps):
+            if step in self.step_labels:
+                label_pair = self.step_labels[step]
+                if step == self.current_step:
+                    label_pair[0].config(fg=self.primary_color)
+                    label_pair[1].config(fg=self.primary_color, font=self.normal_font)
+                elif steps.index(step) < steps.index(self.current_step):
+                    label_pair[0].config(fg=self.accent_green)
+                    label_pair[1].config(fg=self.accent_green, font=self.normal_font)
+                else:
+                    label_pair[0].config(fg=self.secondary_text)
+                    label_pair[1].config(fg=self.secondary_text, font=self.normal_font)
+
+    def create_movies_step(self, parent_frame):
+        self.movies_frame = tk.Frame(parent_frame, bg=self.bg_color)
+
+        # A container frame to hold the header and movie cards, centered within the main frame
+        container = tk.Frame(self.movies_frame, bg=self.bg_color)
+        container.pack(fill=tk.BOTH, expand=True)
+
+        # Centering frame for the button and title
+        center_content_frame = tk.Frame(container, bg=self.bg_color)
+        center_content_frame.pack(pady=(10, 0))
+
+        # Manage Bookings button
+        manage_bookings_btn = tk.Button(
+            center_content_frame,
+            text="MANAGE BOOKINGS",
+            font=self.button_font,
+            bg="#333333",
+            fg="white",
+            activebackground="#444444",
+            bd=0,
+            padx=20,
+            pady=10,
+            command=lambda: self.show_step("manage")
+        )
+        manage_bookings_btn.pack(pady=(10, 20))
+
+        # "Select Your Movie" label centered
+        section_header = tk.Label(
+            center_content_frame,
+            text="Select Your Movie",
+            font=self.header_font,
+            fg=self.text_color,
+            bg=self.bg_color,
+            pady=10
+        )
+        section_header.pack()
+
+        # Create a frame to hold the movie cards grid and center it
+        self.movie_cards_container_frame = tk.Frame(container, bg=self.bg_color)
+        self.movie_cards_container_frame.pack(expand=True, anchor="center", padx=50)
+
+        # Create movie cards initially
+        self.update_movies_display()
+
+        # Hide initially
+        self.movies_frame.pack_forget()
+
+    def update_movies_display(self):
+        # Clear existing movie cards
+        for widget in self.movie_cards_container_frame.winfo_children():
+            widget.destroy()
+
+        # Get movies from BST (INORDER TRAVERSAL)
+        movies = self.bst.inorder()
+
+        # Filter out the movies to be kept
+        movies_to_keep = [
+            movie for movie in movies if movie.name in [
+                "Demon Slayer : Kimetsu no Yaiba",
+                "The Conjuring : Last Rites",
+                "War 2",
+                "Vash Level 2"
+            ]
+        ]
+
+        # Set to two columns per row
+        columns = 2
+
+        for i, movie in enumerate(movies_to_keep):
+            row = i // columns
+            col = i % columns
+
+            movie_card = self.create_movie_card(self.movie_cards_container_frame, movie)
+            movie_card.grid(row=row, column=col, padx=20, pady=20, sticky="nsew")
+
+            # Configure grid columns to expand properly
+            self.movie_cards_container_frame.columnconfigure(col, weight=1)
+
+        # Configure rows to expand
+        num_rows = (len(movies_to_keep) + columns - 1) // columns
+        for i in range(num_rows):
+            self.movie_cards_container_frame.rowconfigure(i, weight=1)
+
+    def create_movie_card(self, parent, movie):
+        # Card frame - adjusted size for better spacing and visibility
+        card_frame = tk.Frame(parent, bg=self.card_bg, bd=2, relief="raised")
+        card_frame.config(width=400, height=250)
+        card_frame.pack_propagate(False)
+
+        # Movie title
+        title_label = tk.Label(
+            card_frame,
+            text=movie.name,
+            font=self.header_font,
+            fg=self.primary_color,
+            bg=self.card_bg,
+            pady=20,
+            wraplength=350,
+            anchor="center",
+            justify=tk.CENTER
+        )
+        title_label.pack(fill=tk.X, padx=10)
+
+        # Showtimes section
+        showtimes_frame = tk.Frame(card_frame, bg=self.card_bg)
+        showtimes_frame.pack(fill=tk.X, padx=20, pady=10)
+
+        tk.Label(
+            showtimes_frame,
+            text="Showtimes & Availability",
+            font=self.normal_font,
+            fg=self.text_color,
+            bg=self.card_bg
+        ).pack(anchor="w", pady=(0, 10))
+
+        # Display showtimes with availability
+        for showtime, seats in movie.showtimes.items():
+            availability_text = f"🕒 {showtime} | 🪑 Normal: {seats['Normal']} | 🛋️ Recliner: {seats['Recliner']}"
+
+            # Color code availability
+            color = self.accent_green if (seats['Normal'] > 0 or seats['Recliner'] > 0) else self.accent_red
+
+            tk.Label(
+                showtimes_frame,
+                text=availability_text,
+                font=self.normal_font,
+                fg=color,
+                bg=self.card_bg
+            ).pack(anchor="w", pady=5)
+
+        # Select button
+        select_btn = tk.Button(
+            card_frame,
+            text="SELECT MOVIE",
+            font=self.button_font,
+            bg=self.primary_color,
+            fg="white",
+            activebackground="#ff6b81",
+            relief="flat",
+            bd=0,
+            padx=20,
+            pady=10,
+            command=lambda m=movie: self.select_movie(m)
+        )
+        select_btn.pack(pady=20, padx=40, anchor='center')
+
+        # Hover effects
+        select_btn.bind("<Enter>", lambda e, btn=select_btn: btn.config(bg="#ff6b81"))
+        select_btn.bind("<Leave>", lambda e, btn=select_btn: btn.config(bg=self.primary_color))
+
+        return card_frame
+
+    def select_movie(self, movie):
+        self.selected_movie.set(movie.name)
+        self.status_label.config(text=f"Selected: {movie.name} - Proceeding to seating selection...")
+
+        # Use after to ensure UI updates before proceeding
+        self.root.after(500, lambda: self.show_step("seating"))
+
+    def create_seating_step(self, parent_frame):
+        self.seating_frame = tk.Frame(parent_frame, bg=self.bg_color)
+
+        # Main container for centering
+        main_container = tk.Frame(self.seating_frame, bg=self.bg_color)
+        main_container.pack(fill=tk.BOTH, expand=True)
+
+        # Center frame with fixed width
+        center_frame = tk.Frame(main_container, bg=self.bg_color)
+        center_frame.pack(expand=True)
+
+        # Back button
+        back_btn = tk.Button(
+            center_frame,
+            text="⬅️ BACK",
+            font=self.normal_font,
+            bg="#333333",
+            fg=self.text_color,
+            activebackground="#444444",
+            bd=0,
+            padx=15,
+            pady=8,
+            command=lambda: self.show_step("movies")
+        )
+        back_btn.pack(anchor="w", padx=20, pady=20)
+
+        # Section header
+        section_header = tk.Label(
+            center_frame,
+            text="Select Showtime & Seating",
+            font=self.header_font,
+            fg=self.text_color,
+            bg=self.bg_color,
+            pady=20
+        )
+        section_header.pack()
+
+        # Movie info display
+        movie_info_frame = tk.Frame(center_frame, bg=self.card_bg, bd=2, relief="raised")
+        movie_info_frame.pack(fill=tk.X, pady=20, padx=50)
+
+        movie_label = tk.Label(
+            movie_info_frame,
+            textvariable=self.selected_movie,
+            font=self.header_font,
+            fg=self.primary_color,
+            bg=self.card_bg,
+            pady=15,
+            wraplength=600,
+            anchor="center",
+            justify=tk.CENTER
+        )
+        movie_label.pack(anchor="center")
+
+        # Selection frame (without canvas and scrollbar)
+        selection_frame = tk.Frame(center_frame, bg=self.bg_color)
+        selection_frame.pack(fill=tk.BOTH, expand=True, padx=50, pady=30)
+
+        # Initialize with current movie
+        self.update_seating_options()
+
+        # Showtimes selection
+        showtimes_label = tk.Label(
+            selection_frame,
+            text="Select Showtime:",
+            font=self.normal_font,
+            fg=self.text_color,
+            bg=self.bg_color
+        )
+        showtimes_label.grid(row=0, column=0, sticky="w", pady=15)
+
+        self.showtimes_combo = ttk.Combobox(
+            selection_frame,
+            textvariable=self.selected_showtime,
+            state="readonly",
+            font=self.normal_font,
+            width=30
+        )
+        self.showtimes_combo.grid(row=0, column=1, sticky="w", padx=20, pady=15)
+
+        # Bind selection event
+        self.showtimes_combo.bind('<<ComboboxSelected>>', self.on_showtime_selected)
+
+        # Seat type selection
+        seat_type_label = tk.Label(
+            selection_frame,
+            text="Select Seat Type:",
+            font=self.normal_font,
+            fg=self.text_color,
+            bg=self.bg_color
+        )
+        seat_type_label.grid(row=1, column=0, sticky="w", pady=15)
+
+        self.seat_type_combo = ttk.Combobox(
+            selection_frame,
+            textvariable=self.selected_seat_type,
+            values=["Normal", "Recliner"],
+            state="readonly",
+            font=self.normal_font,
+            width=30
+        )
+        self.seat_type_combo.grid(row=1, column=1, sticky="w", padx=20, pady=15)
+
+        self.seat_type_combo.bind('<<ComboboxSelected>>', self.update_availability_display)
+
+        # Ticket quantity
+        qty_label = tk.Label(
+            selection_frame,
+            text="Number of Tickets:",
+            font=self.normal_font,
+            fg=self.text_color,
+            bg=self.bg_color
+        )
+        qty_label.grid(row=2, column=0, sticky="w", pady=15)
+
+        qty_spinbox = tk.Spinbox(
+            selection_frame,
+            from_=1,
+            to=10,
+            textvariable=self.ticket_quantity,
+            font=self.normal_font,
+            width=28,
+            bg=self.card_bg,
+            fg=self.text_color,
+            buttonbackground=self.primary_color
+        )
+        qty_spinbox.grid(row=2, column=1, sticky="w", padx=20, pady=15)
+
+        self.ticket_quantity.trace('w', lambda *args: self.update_availability_display())
+
+        # Price & availability display
+        info_frame = tk.Frame(selection_frame, bg=self.bg_color)
+        info_frame.grid(row=3, column=0, columnspan=2, pady=30)
+
+        self.price_display = tk.Label(
+            info_frame,
+            text="Price: ₹0",
+            font=self.header_font,
+            fg=self.accent_green,
+            bg=self.bg_color
+        )
+        self.price_display.pack(side=tk.LEFT, padx=20)
+
+        self.availability_display = tk.Label(
+            info_frame,
+            text="Availability: --",
+            font=self.normal_font,
+            fg=self.text_color,
+            bg=self.bg_color
+        )
+        self.availability_display.pack(side=tk.LEFT, padx=20)
+
+        # Book button (initially disabled)
+        self.book_btn = tk.Button(
+            center_frame,
+            text="SELECT SHOWTIME FIRST",
+            font=self.button_font,
+            bg="#333333",
+            fg=self.text_color,
+            activebackground="#444444",
+            bd=0,
+            padx=40,
+            pady=15,
+            state="disabled",
+            command=self.confirm_seating_selection
+        )
+        self.book_btn.pack(pady=40)
+
+        # Hide initially
+        self.seating_frame.pack_forget()
+
+    def update_seating_options(self):
+        movie_name = self.selected_movie.get()
+        if not movie_name:
+            return
+
+        # Get movie from BST (SEARCH)
+        movie = self.bst.search(movie_name)
+        if not movie:
+            return
+
+        # Update showtimes
+        showtimes = list(movie.showtimes.keys())
+        self.showtimes_combo['values'] = showtimes
+        if showtimes:
+            self.selected_showtime.set(showtimes[0])
+            self.update_availability_display()
+            self.on_showtime_selected()
+
+    def on_showtime_selected(self, event=None):
+        self.update_availability_display()
+        # Enable the book button when a showtime is selected
+        self.book_btn.config(
+            text="CONFIRM SEATING ➜",
+            bg=self.accent_green,
+            fg="#000000",
+            activebackground="#7fffaf",
+            state="normal"
+        )
+
+        # Add hover effects
+        self.book_btn.bind("<Enter>", lambda e: self.book_btn.config(bg="#7fffaf"))
+        self.book_btn.bind("<Leave>", lambda e: self.book_btn.config(bg=self.accent_green))
+
+    def update_availability_display(self, *args):
+        movie_name = self.selected_movie.get()
+        showtime = self.selected_showtime.get()
+        seat_type = self.selected_seat_type.get()
+        qty = self.ticket_quantity.get()
+
+        if not all([movie_name, showtime, seat_type]):
+            return
+
+        # Get movie from BST (SEARCH)
+        movie = self.bst.search(movie_name)
+        if not movie or showtime not in movie.showtimes or seat_type not in movie.showtimes[showtime]:
+            return
+
+        # Calculate price
+        price_per_ticket = 150 if seat_type == "Normal" else 300
+        total_price = price_per_ticket * qty
+        self.price_display.config(text=f"Price: ₹{total_price}")
+
+        # Update availability
+        available = movie.showtimes[showtime][seat_type]
+        availability_text = f"Available {seat_type} seats: {available}"
+        availability_color = self.accent_green if available >= qty else self.accent_red
+        self.availability_display.config(text=availability_text, fg=availability_color)
+
+    def confirm_seating_selection(self):
+        movie_name = self.selected_movie.get()
+        showtime = self.selected_showtime.get()
+        seat_type = self.selected_seat_type.get()
+        qty = self.ticket_quantity.get()
+
+        if not all([movie_name, showtime, seat_type]):
+            messagebox.showerror("Error", "Please complete all selections.")
+            return
+
+        # Get movie from BST (SEARCH)
+        movie = self.bst.search(movie_name)
+        if not movie:
+            messagebox.showerror("Error", "Movie not found.")
+            return
+
+        available = movie.showtimes[showtime][seat_type]
+        if qty <= available:
+            self.status_label.config(text=f"Confirmed seating for {movie_name} - Proceeding to food selection...")
+            self.root.after(500, lambda: self.show_step("food"))
+        else:
+            # Add to waiting list (QUEUE)
+            self.queue.append((movie_name, showtime, seat_type, qty))
+            self.gui_show_waitlist_popup(movie_name, qty, seat_type)
+            self.status_label.config(text=f"Added to waiting list for {movie_name}")
+            # Force update the booking history to show the waiting list
+            self.update_booking_history()
+            # Do not proceed to confirmation step here, let the popup close and user can choose to go to manage bookings
+            # or start a new booking. The flow is now corrected.
+
+    def gui_show_waitlist_popup(self, movie_name, qty, seat_type):
+        popup = tk.Toplevel(self.root)
+        popup.title("Waiting List")
+        popup.geometry("400x200")
+        popup.configure(bg=self.card_bg)
+        popup.resizable(False, False)
+
+        # Center the popup on the screen
+        popup.update_idletasks()
+        width = popup.winfo_width()
+        height = popup.winfo_height()
+        x = (popup.winfo_screenwidth() // 2) - (width // 2)
+        y = (popup.winfo_screenheight() // 2) - (height // 2)
+        popup.geometry(f'+{x}+{y}')
+
+        main_frame = tk.Frame(popup, bg=self.card_bg, padx=20, pady=20)
+        main_frame.pack(expand=True, fill=tk.BOTH)
+
+        # Warning Icon
+        icon_label = tk.Label(main_frame, text="⚠️", font=("Arial", 36), bg=self.card_bg, fg="#FFC107")
+        icon_label.pack(pady=(0, 10))
+
+        message_text = f"Not enough seats available. You've been added to the waiting list for {qty} {seat_type} seats."
+        message_label = tk.Label(
+            main_frame,
+            text=message_text,
+            font=self.normal_font,
+            bg=self.card_bg,
+            fg=self.text_color,
+            wraplength=350,
+            justify=tk.CENTER
+        )
+        message_label.pack()
+
+        ok_button = tk.Button(
+            main_frame,
+            text="OK",
+            command=popup.destroy,
+            font=self.button_font,
+            bg=self.primary_color,
+            fg="white",
+            activebackground="#ff6b81",
+            relief="flat",
+            bd=0,
+            padx=15,
+            pady=5
+        )
+        ok_button.pack(pady=(20, 0))
+
+        popup.grab_set()  # Make popup modal
+        popup.transient(self.root)
+
+    def create_food_step(self, parent_frame):
+        self.food_frame = tk.Frame(parent_frame, bg=self.bg_color)
+
+        main_container = tk.Frame(self.food_frame, bg=self.bg_color)
+        main_container.pack(fill=tk.BOTH, expand=True)
+
+        center_frame = tk.Frame(main_container, bg=self.bg_color)
+        center_frame.pack(expand=True)
+
+        back_btn = tk.Button(
+            center_frame,
+            text="⬅️ BACK",
+            font=self.normal_font,
+            bg="#333333",
+            fg=self.text_color,
+            activebackground="#444444",
+            bd=0,
+            padx=15,
+            pady=8,
+            command=lambda: self.show_step("seating")
+        )
+        back_btn.pack(anchor="w", padx=20, pady=20)
+
+        section_header = tk.Label(
+            center_frame,
+            text="Enhance Your Experience with Snacks!",
+            font=self.header_font,
+            fg=self.text_color,
+            bg=self.bg_color,
+            pady=20
+        )
+        section_header.pack()
+
+        subtitle = tk.Label(
+            center_frame,
+            text="Select delicious snacks to enjoy during your movie",
+            font=self.normal_font,
+            fg=self.secondary_text,
+            bg=self.bg_color
+        )
+        subtitle.pack(pady=(0, 30))
+
+        # Frame to hold the food item grid
+        food_grid_frame = tk.Frame(center_frame, bg=self.bg_color)
+        food_grid_frame.pack(padx=50, pady=10)
+
+        # Set to two columns
+        columns = 2
+        food_items = list(self.food_menu.items())
+
+        for i, (item, price) in enumerate(food_items):
+            row = i // columns
+            col = i % columns
+
+            food_card = self.create_food_card(food_grid_frame, item, price)
+            food_card.grid(row=row, column=col, padx=15, pady=15, sticky="nsew")
+
+        # Configure grid columns to expand equally
+        food_grid_frame.columnconfigure(0, weight=1)
+        food_grid_frame.columnconfigure(1, weight=1)
+
+        # Summary frame
+        summary_frame = tk.Frame(center_frame, bg=self.card_bg, bd=2, relief="raised")
+        summary_frame.pack(fill=tk.X, padx=50, pady=30)
+
+        self.food_total_var = tk.DoubleVar(value=0.0)
+        self.food_summary_label = tk.Label(
+            summary_frame,
+            text="Food Total: ₹0",
+            font=self.header_font,
+            fg=self.accent_green,
+            bg=self.card_bg,
+            pady=15
+        )
+        self.food_summary_label.pack()
+
+        # Continue button
+        continue_btn = tk.Button(
+            center_frame,
+            text="CONTINUE TO CONFIRMATION ➜",
+            font=self.button_font,
+            bg=self.primary_color,
+            fg="white",
+            activebackground="#ff6b81",
+            bd=0,
+            padx=40,
+            pady=15,
+            command=lambda: self.show_step("confirmation")
+        )
+        continue_btn.pack(pady=30)
+
+        # Hover effects
+        continue_btn.bind("<Enter>", lambda e, btn=continue_btn: btn.config(bg="#ff6b81"))
+        continue_btn.bind("<Leave>", lambda e, btn=continue_btn: btn.config(bg=self.primary_color))
+
+        # Hide initially
+        self.food_frame.pack_forget()
+
+    def create_food_card(self, parent, item, price):
+        card_frame = tk.Frame(parent, bg=self.card_bg, bd=2, relief="raised")
+
+        # Item info frame to hold text
+        item_info_frame = tk.Frame(card_frame, bg=self.card_bg)
+        item_info_frame.grid(row=0, column=0, padx=(15, 5), pady=15, sticky="w")
+
+        item_label = tk.Label(
+            item_info_frame,
+            text=f"{item}\n₹{price}",
+            font=self.food_font,
+            fg=self.text_color,
+            bg=self.card_bg,
+            justify=tk.LEFT
+        )
+        item_label.pack(side=tk.LEFT, fill=tk.Y)
+
+        # Quantity control frame to hold buttons and label
+        qty_frame = tk.Frame(card_frame, bg=self.card_bg)
+        qty_frame.grid(row=0, column=1, padx=(5, 15), pady=15, sticky="e")
+
+        qty_var = tk.IntVar(value=0)
+        self.food_vars[item] = qty_var
+
+        minus_btn = tk.Button(
+            qty_frame,
+            text="-",
+            font=self.button_font,
+            bg=self.accent_red,
+            fg="white",
+            activebackground="#ff6b81",
+            width=2,
+            command=lambda v=qty_var, i=item: self.update_food_qty(v, -1, i)
+        )
+        minus_btn.pack(side=tk.LEFT, padx=2)
+
+        qty_label = tk.Label(
+            qty_frame,
+            textvariable=qty_var,
+            font=("Arial", 14, "bold"),
+            fg=self.accent_green,
+            bg=self.card_bg,
+            width=2
+        )
+        qty_label.pack(side=tk.LEFT, padx=5)
+
+        plus_btn = tk.Button(
+            qty_frame,
+            text="+",
+            font=self.button_font,
+            bg=self.accent_green,
+            fg="#000000",
+            activebackground="#7fffaf",
+            width=2,
+            command=lambda v=qty_var, i=item: self.update_food_qty(v, 1, i)
+        )
+        plus_btn.pack(side=tk.LEFT, padx=2)
+
+        for btn, normal_color, hover_color in [
+            (minus_btn, self.accent_red, "#ff6b81"),
+            (plus_btn, self.accent_green, "#7fffaf")
+        ]:
+            btn.bind("<Enter>", lambda e, b=btn, c=hover_color: b.config(bg=c))
+            btn.bind("<Leave>", lambda e, b=btn, c=normal_color: b.config(bg=c))
+
+        card_frame.grid_columnconfigure(0, weight=1)
+        card_frame.grid_columnconfigure(1, weight=1)
+        return card_frame
+
+    def update_food_qty(self, var, delta, item):
+        current = var.get()
+        new_value = max(0, current + delta)
+        var.set(new_value)
+        self.update_food_total()
+
+    def update_food_total(self):
+        total = 0
+        for item, qty_var in self.food_vars.items():
+            qty = qty_var.get()
+            if qty > 0:
+                total += self.food_menu[item] * qty
+
+        self.food_total_var.set(total)
+        self.food_summary_label.config(text=f"Food Total: ₹{total}")
+        return total
+
+    def create_confirmation_step(self, parent_frame):
+        self.confirmation_frame = tk.Frame(parent_frame, bg=self.bg_color)
+
+        # Main container for centering
+        main_container = tk.Frame(self.confirmation_frame, bg=self.bg_color)
+        main_container.pack(fill=tk.BOTH, expand=True)
+
+        # Center frame with fixed width
+        center_frame = tk.Frame(main_container, bg=self.bg_color)
+        center_frame.pack(expand=True)
+
+        # Section header
+        self.confirmation_header = tk.Label(
+            center_frame,
+            text="Booking Summary",
+            font=self.header_font,
+            fg=self.text_color,
+            bg=self.bg_color,
+            pady=20
+        )
+        self.confirmation_header.pack()
+
+        self.confirmation_content = tk.Frame(center_frame, bg=self.bg_color)
+        self.confirmation_content.pack(fill=tk.BOTH, expand=True)
+
+        self.confirmation_frame.pack_forget()
+
+    def update_confirmation_view(self):
+        # Clear previous content
+        for widget in self.confirmation_content.winfo_children():
+            widget.destroy()
+
+        if self.booking_status.get() == "confirmed":
+            self.show_confirmed_view()
+        elif self.booking_status.get() == "waiting_list":
+            self.show_waiting_list_view()
+        elif self.booking_status.get() == "pre_payment":
+            self.show_pre_payment_view()
+        else:
+            self.show_pre_payment_view()
+
+    def show_pre_payment_view(self):
+        self.confirmation_header.config(text="Booking Summary")
+
+        movie_name = self.selected_movie.get()
+        showtime = self.selected_showtime.get()
+        seat_type = self.selected_seat_type.get()
+        qty = self.ticket_quantity.get()
+
+        price_per_ticket = 150 if seat_type == "Normal" else 300
+        ticket_total = price_per_ticket * qty
+        food_total = self.update_food_total()
+        grand_total = ticket_total + food_total
+
+        # Display summary
+        summary_frame = tk.Frame(self.confirmation_content, bg=self.card_bg, bd=3, relief="raised")
+        summary_frame.pack(fill=tk.X, expand=True, padx=50, pady=30)
+
+        tk.Label(
+            summary_frame,
+            text="Booking Details",
+            font=self.header_font,
+            fg=self.primary_color,
+            bg=self.card_bg,
+            pady=15
+        ).pack()
+
+        details_frame = tk.Frame(summary_frame, bg=self.card_bg)
+        details_frame.pack(padx=40, pady=20)
+
+        details = [
+            ("Movie:", movie_name),
+            ("Showtime:", showtime),
+            ("Tickets:", f"{qty} x {seat_type} seats"),
+            ("Ticket Total:", f"₹{ticket_total}"),
+            ("Food Total:", f"₹{food_total}")
+        ]
+
+        for i, (label, value) in enumerate(details):
+            tk.Label(
+                details_frame,
+                text=label,
+                font=self.normal_font,
+                fg=self.secondary_text,
+                bg=self.card_bg,
+                anchor="w",
+                width=20
+            ).grid(row=i, column=0, sticky="w", pady=5, padx=10)
+
+            tk.Label(
+                details_frame,
+                text=value,
+                font=self.normal_font,
+                fg=self.text_color,
+                bg=self.card_bg,
+                anchor="w"
+            ).grid(row=i, column=1, sticky="w", pady=5, padx=10)
+
+        tk.Label(
+            summary_frame,
+            text=f"Grand Total: ₹{grand_total}",
+            font=self.header_font,
+            fg=self.accent_green,
+            bg=self.card_bg,
+            pady=20
+        ).pack()
+
+        # Payment button
+        pay_btn = tk.Button(
+            summary_frame,
+            text="SELECT PAYMENT METHOD",
+            font=self.button_font,
+            bg=self.accent_green,
+            fg="#000000",
+            activebackground="#7fffaf",
+            bd=0,
+            padx=40,
+            pady=15,
+            command=self.show_payment_view
+        )
+        pay_btn.pack(pady=30)
+        pay_btn.bind("<Enter>", lambda e, btn=pay_btn: btn.config(bg="#7fffaf"))
+        pay_btn.bind("<Leave>", lambda e, btn=pay_btn: btn.config(bg=self.accent_green))
+
+    def show_payment_view(self):
+        # Clear previous content
+        for widget in self.confirmation_content.winfo_children():
+            widget.destroy()
+
+        self.confirmation_header.config(text="Select Payment Method")
+
+        payment_frame = tk.Frame(self.confirmation_content, bg=self.card_bg, bd=3, relief="raised")
+        payment_frame.pack(fill=tk.BOTH, expand=True, padx=50, pady=30)
+
+        # Centering frame for content
+        content_frame = tk.Frame(payment_frame, bg=self.card_bg)
+        content_frame.pack(expand=True, padx=50, pady=20)
+
+        tk.Label(
+            content_frame,
+            text="Choose your preferred payment option:",
+            font=self.normal_font,
+            fg=self.text_color,
+            bg=self.card_bg,
+            pady=20
+        ).pack()
+
+        methods = ["Credit Card", "Debit Card", "UPI", "Net Banking"]
+        self.payment_method_var = tk.StringVar(value=methods[0])
+
+        for method in methods:
+            # Making the radio buttons a little bigger and centered
+            tk.Radiobutton(
+                content_frame,
+                text=method,
+                variable=self.payment_method_var,
+                value=method,
+                font=self.header_font,  # Use a larger font
+                bg=self.card_bg,
+                fg=self.text_color,
+                selectcolor=self.primary_color,
+                activebackground=self.card_bg,
+                activeforeground=self.primary_color,
+            ).pack(anchor="center", pady=10)  # Center the radio buttons
+
+        # Back and Confirm buttons
+        buttons_frame = tk.Frame(content_frame, bg=self.card_bg)
+        buttons_frame.pack(pady=20)
+
+        tk.Button(
+            buttons_frame,
+            text="Confirm & Pay 💳",
+            font=self.button_font,
+            bg=self.accent_green,
+            fg="#000000",
+            activebackground="#7fffaf",
+            bd=0,
+            padx=20,
+            pady=10,
+            command=self.book_and_confirm
+        ).pack(pady=30)
+
+    def show_confirmed_view(self):
+        # Get last booking from stack
+        if not self.stack:
+            return
+        movie_name, showtime, seat_type, qty = self.stack[-1]
+
+        self.confirmation_header.config(text="BOOKING CONFIRMED")
+
+        # Display success message
+        success_frame = tk.Frame(self.confirmation_content, bg=self.card_bg, bd=3, relief="raised")
+        success_frame.pack(fill=tk.BOTH, expand=True, padx=50, pady=30)
+
+        tk.Label(
+            success_frame,
+            text="✅ BOOKING SUCCESSFUL!",
+            font=self.header_font,
+            fg=self.accent_green,
+            bg=self.card_bg,
+            pady=20
+        ).pack()
+
+        tk.Label(
+            success_frame,
+            text=f"Your tickets for {movie_name} have been booked.",
+            font=self.normal_font,
+            fg=self.text_color,
+            bg=self.card_bg,
+            pady=10
+        ).pack()
+
+        # Action buttons
+        buttons_frame = tk.Frame(success_frame, bg=self.card_bg)
+        buttons_frame.pack(pady=30)
+
+        tk.Button(
+            buttons_frame,
+            text="MANAGE BOOKINGS",
+            font=self.button_font,
+            bg=self.primary_color,
+            fg="white",
+            command=lambda: self.show_step("manage")
+        ).pack(side=tk.LEFT, padx=10)
+
+        tk.Button(
+            buttons_frame,
+            text="START NEW BOOKING",
+            font=self.button_font,
+            bg=self.accent_green,
+            fg="#000000",
+            command=self.start_new_booking
+        ).pack(side=tk.LEFT, padx=10)
+
+    def show_waiting_list_view(self):
+        self.confirmation_header.config(text="WAITING LIST")
+        # Display waiting list message
+        waiting_frame = tk.Frame(self.confirmation_content, bg=self.card_bg, bd=3, relief="raised")
+        waiting_frame.pack(fill=tk.BOTH, expand=True, padx=50, pady=30)
+
+        tk.Label(
+            waiting_frame,
+            text="⏳ ADDED TO WAITING LIST",
+            font=self.header_font,
+            fg="#ffcc00",
+            bg=self.card_bg,
+            pady=20
+        ).pack()
+
+        tk.Label(
+            waiting_frame,
+            text="The selected show is currently full. We've added you to the waiting list and will notify you if seats become available.",
+            font=self.normal_font,
+            fg=self.text_color,
+            bg=self.card_bg,
+            wraplength=500,
+            justify=tk.CENTER
+        ).pack(pady=10)
+
+        tk.Button(
+            waiting_frame,
+            text="VIEW WAITING LIST",
+            font=self.button_font,
+            bg=self.primary_color,
+            fg="white",
+            command=lambda: self.show_step("manage")
+        ).pack(pady=20)
+
+    def book_and_confirm(self):
+        movie_name = self.selected_movie.get()
+        showtime = self.selected_showtime.get()
+        seat_type = self.selected_seat_type.get()
+        qty = self.ticket_quantity.get()
+
+        movie = self.bst.search(movie_name)
+
+        if not movie or qty > movie.showtimes[showtime][seat_type]:
+            self.gui_show_booking_failed_popup()
+            self.show_step("movies")
+            return
+
+        # Update seat count in BST
+        movie.showtimes[showtime][seat_type] -= qty
+
+        # Add booking to Stack
+        self.stack.append((movie_name, showtime, seat_type, qty))
+
+        # Set booking status to confirmed and update view
+        self.booking_status.set("confirmed")
+        self.update_confirmation_view()
+        self.update_booking_history()
+        # Update movie display to reflect new seat counts
+        self.update_movies_display()
+
+    def gui_show_booking_failed_popup(self):
+        popup = tk.Toplevel(self.root)
+        popup.title("Booking Failed")
+        popup.geometry("400x200")
+        popup.configure(bg=self.card_bg)
+        popup.resizable(False, False)
+
+        # Center the popup on the screen
+        popup.update_idletasks()
+        width = popup.winfo_width()
+        height = popup.winfo_height()
+        x = (popup.winfo_screenwidth() // 2) - (width // 2)
+        y = (popup.winfo_screenheight() // 2) - (height // 2)
+        popup.geometry(f'+{x}+{y}')
+
+        main_frame = tk.Frame(popup, bg=self.card_bg, padx=20, pady=20)
+        main_frame.pack(expand=True, fill=tk.BOTH)
+
+        # Failure Icon
+        icon_label = tk.Label(main_frame, text="❌", font=("Arial", 36), bg=self.card_bg, fg=self.accent_red)
+        icon_label.pack(pady=(0, 10))
+
+        message_text = "Seats are no longer available. Please try a different showtime."
+        message_label = tk.Label(
+            main_frame,
+            text=message_text,
+            font=self.normal_font,
+            bg=self.card_bg,
+            fg=self.text_color,
+            wraplength=350,
+            justify=tk.CENTER
+        )
+        message_label.pack()
+
+        ok_button = tk.Button(
+            main_frame,
+            text="OK",
+            command=popup.destroy,
+            font=self.button_font,
+            bg=self.primary_color,
+            fg="white",
+            activebackground="#ff6b81",
+            relief="flat",
+            bd=0,
+            padx=15,
+            pady=5
+        )
+        ok_button.pack(pady=(20, 0))
+
+        popup.grab_set()
+        popup.transient(self.root)
+
+    def create_manage_bookings_step(self, parent_frame):
+        self.manage_frame = tk.Frame(parent_frame, bg=self.bg_color)
+
+        # Main container for centering
+        main_container = tk.Frame(self.manage_frame, bg=self.bg_color)
+        main_container.pack(fill=tk.BOTH, expand=True)
+
+        # Center frame with fixed width
+        center_frame = tk.Frame(main_container, bg=self.bg_color)
+        center_frame.pack(expand=True)
+
+        # Section header
+        section_header = tk.Label(
+            center_frame,
+            text="Manage Your Bookings",
+            font=self.header_font,
+            fg=self.text_color,
+            bg=self.bg_color,
+            pady=20
+        )
+        section_header.pack()
+
+        # Buttons frame
+        buttons_frame = tk.Frame(center_frame, bg=self.bg_color)
+        buttons_frame.pack(fill=tk.X, padx=50, pady=30)
+
+        # Undo button (STACK - Pop operation)
+        undo_btn = tk.Button(
+            buttons_frame,
+            text="↩️ UNDO LAST BOOKING",
+            font=self.button_font,
+            bg=self.accent_red,
+            fg="white",
+            activebackground="#ff6b81",
+            bd=0,
+            padx=30,
+            pady=15,
+            command=self.gui_undo_booking
+        )
+        undo_btn.pack(side=tk.LEFT, padx=15)
+
+        # Show waiting list button (QUEUE)
+        waitlist_btn = tk.Button(
+            buttons_frame,
+            text="📋 SHOW WAITING LIST",
+            font=self.button_font,
+            bg="#00a8ff",
+            fg="white",
+            activebackground="#3498db",
+            bd=0,
+            padx=30,
+            pady=15,
+            command=self.gui_show_waitlist
+        )
+        waitlist_btn.pack(side=tk.LEFT, padx=15)
+
+        # Clear selections button
+        clear_btn = tk.Button(
+            buttons_frame,
+            text="🆕 START NEW BOOKING",
+            font=self.button_font,
+            bg=self.accent_green,
+            fg="#000000",
+            activebackground="#7fffaf",
+            bd=0,
+            padx=30,
+            pady=15,
+            command=self.start_new_booking
+        )
+        clear_btn.pack(side=tk.LEFT, padx=15)
+
+        # Hover effects
+        for btn, normal_color, hover_color in [
+            (undo_btn, self.accent_red, "#ff6b81"),
+            (waitlist_btn, "#00a8ff", "#3498db"),
+            (clear_btn, self.accent_green, "#7fffaf")
+        ]:
+            btn.bind("<Enter>", lambda e, b=btn, c=hover_color: b.config(bg=c))
+            btn.bind("<Leave>", lambda e, b=btn, c=normal_color: b.config(bg=c))
+
+        # Booking history section
+        history_frame = tk.LabelFrame(
+            center_frame,
+            text="Booking History",
+            font=self.header_font,
+            fg=self.primary_color,
+            bg=self.bg_color,
+            padx=20,
+            pady=20
+        )
+        history_frame.pack(fill=tk.BOTH, expand=True, padx=50, pady=30)
+
+        # Create text widget for history
+        self.history_text = scrolledtext.ScrolledText(
+            history_frame,
+            bg=self.card_bg,
+            fg=self.text_color,
+            font=self.normal_font,
+            height=15
+        )
+        self.history_text.pack(fill=tk.BOTH, expand=True)
+        self.history_text.config(state=tk.DISABLED)
+
+        # Update history
+        self.update_booking_history()
+
+        # Hide initially
+        self.manage_frame.pack_forget()
+
+    def update_booking_history(self):
+        if not hasattr(self, 'history_text'):
+            return
+
+        self.history_text.config(state=tk.NORMAL)
+        self.history_text.delete(1.0, tk.END)
+
+        if self.stack:
+            self.history_text.insert(tk.END, "✅ CONFIRMED BOOKINGS:\n\n")
+
+            for i, (movie, showtime, seat_type, qty) in enumerate(reversed(self.stack), 1):
+                price = 150 if seat_type == "Normal" else 300
+                total = qty * price
+                entry = f"{i}. {movie} | {showtime} | {qty}x {seat_type} seats | ₹{total}\n"
+                self.history_text.insert(tk.END, entry)
+        else:
+            self.history_text.insert(tk.END, "No confirmed bookings yet.\n")
+
+        self.history_text.insert(tk.END, "\n" + "=" * 60 + "\n\n")
+
+        if self.queue:
+            self.history_text.insert(tk.END, "⏳ WAITING LIST:\n\n")
+
+            for i, (movie, showtime, seat_type, qty) in enumerate(self.queue, 1):
+                entry = f"{i}. {movie} | {showtime} | {qty}x {seat_type} seats\n"
+                self.history_text.insert(tk.END, entry)
+        else:
+            self.history_text.insert(tk.END, "No waiting list entries.\n")
+
+        self.history_text.config(state=tk.DISABLED)
+        # Scroll to the end to ensure waiting list is visible
+        self.history_text.see(tk.END)
+
+    def gui_show_waitlist_popup_themed(self, movie_name, showtime, seat_type, qty):
+        # Create custom popup
+        popup = tk.Toplevel(self.root)
+        popup.title("Waiting List Available")
+        popup.geometry("500x300")
+        popup.configure(bg=self.bg_color)
+        popup.resizable(False, False)
+
+        # Center the popup on the screen
+        popup.update_idletasks()
+        width = popup.winfo_width()
+        height = popup.winfo_height()
+        x = (popup.winfo_screenwidth() // 2) - (width // 2)
+        y = (popup.winfo_screenheight() // 2) - (height // 2)
+        popup.geometry(f'+{x}+{y}')
+
+        # Main frame with card background
+        main_frame = tk.Frame(popup, bg=self.card_bg, bd=3, relief="raised")
+        main_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=20)
+
+        # Header frame
+        header_frame = tk.Frame(main_frame, bg=self.card_bg)
+        header_frame.pack(fill=tk.X, padx=20, pady=(20, 10))
+
+        # Title with icon
+        title_label = tk.Label(
+            header_frame,
+            text="⏳ Waiting List Available",
+            font=self.header_font,
+            fg=self.primary_color,
+            bg=self.card_bg
+        )
+        title_label.pack()
+
+        # Content frame
+        content_frame = tk.Frame(main_frame, bg=self.card_bg)
+        content_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=10)
+
+        # Message
+        message_text = f"A waiting list entry is available for {movie_name} at {showtime} for {qty} {seat_type} seats.\n\nDo you want to book this entry now?"
+        message_label = tk.Label(
+            content_frame,
+            text=message_text,
+            font=self.normal_font,
+            fg=self.text_color,
+            bg=self.card_bg,
+            wraplength=450,
+            justify=tk.CENTER
+        )
+        message_label.pack(pady=20)
+
+        # Buttons frame
+        buttons_frame = tk.Frame(main_frame, bg=self.card_bg)
+        buttons_frame.pack(fill=tk.X, padx=20, pady=(0, 20))
+
+        # Yes button
+        yes_btn = tk.Button(
+            buttons_frame,
+            text="YES",
+            font=self.button_font,
+            bg=self.accent_green,
+            fg="#000000",
+            activebackground="#7fffaf",
+            bd=0,
+            padx=30,
+            pady=10,
+            width=10,
+            command=lambda: self.process_waitlist_response(popup, True, movie_name, showtime, seat_type, qty)
+        )
+        yes_btn.pack(side=tk.LEFT, padx=10)
+
+        # No button
+        no_btn = tk.Button(
+            buttons_frame,
+            text="NO",
+            font=self.button_font,
+            bg=self.accent_red,
+            fg="white",
+            activebackground="#ff6b81",
+            bd=0,
+            padx=30,
+            pady=10,
+            width=10,
+            command=lambda: self.process_waitlist_response(popup, False, movie_name, showtime, seat_type, qty)
+        )
+        no_btn.pack(side=tk.RIGHT, padx=10)
+
+        # Add hover effects
+        yes_btn.bind("<Enter>", lambda e: yes_btn.config(bg="#7fffaf"))
+        yes_btn.bind("<Leave>", lambda e: yes_btn.config(bg=self.accent_green))
+        no_btn.bind("<Enter>", lambda e: no_btn.config(bg="#ff6b81"))
+        no_btn.bind("<Leave>", lambda e: no_btn.config(bg=self.accent_red))
+
+        # Make popup modal
+        popup.grab_set()
+        popup.transient(self.root)
+
+        return popup
+
+    def process_waitlist_response(self, popup, response, movie_name, showtime, seat_type, qty):
+        popup.destroy()
+
+        if response:
+            # Set current selections to the waiting list entry
+            self.selected_movie.set(movie_name)
+            self.selected_showtime.set(showtime)
+            self.selected_seat_type.set(seat_type)
+            self.ticket_quantity.set(qty)
+
+            # Proceed to payment
+            self.booking_status.set("pre_payment")
+            self.show_step("confirmation")
+            # After showing the confirmation step, show the payment view
+            self.root.after(100, self.show_payment_view)
+
+            self.status_label.config(text=f"Booking waiting list entry for {movie_name}")
+        else:
+            # Just remove from the waiting list
+            self.status_label.config(text=f"Removed from waiting list for {movie_name}")
+
+        # Update booking history to reflect the removal from the waiting list
+        self.update_booking_history()
+
+    def gui_undo_booking(self):
+        if self.stack:
+            # STACK - Pop operation
+            name, showtime, seat_type, qty = self.stack.pop()
+
+            # Get movie from BST (SEARCH)
+            movie = self.bst.search(name)
+
+            # Restore seats (BST Node modification)
+            if movie and showtime in movie.showtimes and seat_type in movie.showtimes[showtime]:
+                movie.showtimes[showtime][seat_type] += qty
+
+            # Show undo successful message
+            self.gui_show_undo_success_popup(name, showtime, seat_type, qty)
+
+            # Update history
+            self.update_booking_history()
+            # Update movie display to reflect restored seat counts
+            self.update_movies_display()
+
+            # Check if there's a matching entry in the waiting list
+            found_index = None
+            for i, entry in enumerate(self.queue):
+                if entry[0] == name and entry[1] == showtime and entry[2] == seat_type:
+                    found_index = i
+                    break
+
+            if found_index is not None:
+                entry = self.queue[found_index]
+
+                # Remove the entry from the queue
+                del self.queue[found_index]
+
+                # Show themed waiting list popup
+                self.root.after(500, lambda: self.gui_show_waitlist_popup_themed(
+                    entry[0], entry[1], entry[2], entry[3]
+                ))
+        else:
+            messagebox.showinfo("No Bookings", "No booking to undo.")
+            self.status_label.config(text="No booking to undo")
+
+    def gui_show_undo_success_popup(self, name, showtime, seat_type, qty):
+        popup = tk.Toplevel(self.root)
+        popup.title("Undo Successful")
+        popup.geometry("500x250")
+        popup.configure(bg=self.bg_color)
+        popup.resizable(False, False)
+
+        # Center the popup on the screen
+        popup.update_idletasks()
+        width = popup.winfo_width()
+        height = popup.winfo_height()
+        x = (popup.winfo_screenwidth() // 2) - (width // 2)
+        y = (popup.winfo_screenheight() // 2) - (height // 2)
+        popup.geometry(f'+{x}+{y}')
+
+        # Main frame with card background
+        main_frame = tk.Frame(popup, bg=self.card_bg, bd=3, relief="raised")
+        main_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=20)
+
+        # Header frame
+        header_frame = tk.Frame(main_frame, bg=self.card_bg)
+        header_frame.pack(fill=tk.X, padx=20, pady=(20, 10))
+
+        # Title with icon
+        title_label = tk.Label(
+            header_frame,
+            text="↩️ Undo Successful",
+            font=self.header_font,
+            fg=self.accent_green,
+            bg=self.card_bg
+        )
+        title_label.pack()
+
+        # Content frame
+        content_frame = tk.Frame(main_frame, bg=self.card_bg)
+        content_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=10)
+
+        # Message
+        message_text = f"Successfully undid booking: {qty} {seat_type} seats for {name} at {showtime}\n\nSeats have been restored."
+        message_label = tk.Label(
+            content_frame,
+            text=message_text,
+            font=self.normal_font,
+            fg=self.text_color,
+            bg=self.card_bg,
+            wraplength=450,
+            justify=tk.CENTER
+        )
+        message_label.pack(pady=20)
+
+        # Buttons frame
+        buttons_frame = tk.Frame(main_frame, bg=self.card_bg)
+        buttons_frame.pack(fill=tk.X, padx=20, pady=(0, 20))
+
+        # OK button
+        ok_btn = tk.Button(
+            buttons_frame,
+            text="OK",
+            font=self.button_font,
+            bg=self.primary_color,
+            fg="white",
+            activebackground="#ff6b81",
+            bd=0,
+            padx=30,
+            pady=10,
+            width=10,
+            command=popup.destroy
+        )
+        ok_btn.pack()
+
+        # Add hover effects
+        ok_btn.bind("<Enter>", lambda e: ok_btn.config(bg="#ff6b81"))
+        ok_btn.bind("<Leave>", lambda e: ok_btn.config(bg=self.primary_color))
+
+        # Make popup modal
+        popup.grab_set()
+        popup.transient(self.root)
+
+        return popup
+
+    def gui_show_waitlist(self):
+        # The main frame for managing bookings now includes a waitlist view
+        self.show_step("manage")
+        self.update_booking_history()
+        self.status_label.config(text="Viewing waiting list and booking history.")
+
+    def start_new_booking(self):
+        # Reset all selections
+        self.selected_movie.set("")
+        self.selected_showtime.set("")
+        self.selected_seat_type.set("Normal")
+        self.ticket_quantity.set(1)
+        self.booking_status.set("pending")
+
+        # Reset food selections
+        if hasattr(self, 'food_vars'):
+            for var in self.food_vars.values():
+                var.set(0)
+
+        # Go back to movies step
+        self.show_step("movies")
+        self.status_label.config(text="Starting new booking - Select a movie")
+
+    def show_step(self, step_name):
+        # Hide all frames
+        for frame_name in ["movies", "seating", "food", "confirmation", "manage"]:
+            frame_attr = f"{frame_name}_frame"
+            if hasattr(self, frame_attr):
+                getattr(self, frame_attr).pack_forget()
+
+        # Show selected frame
+        frame_attr = f"{step_name}_frame"
+        if hasattr(self, frame_attr):
+            getattr(self, frame_attr).pack(fill=tk.BOTH, expand=True)
+
+        # Update current step
+        self.current_step = step_name
+
+        # Update progress indicator
+        self.update_progress_indicator()
+
+        # Special handling for steps that need initialization
+        if step_name == "seating":
+            self.root.after(100, self.update_seating_options)
+        elif step_name == "confirmation":
+            self.booking_status.set("pre_payment")
+            self.update_confirmation_view()
+        elif step_name == "manage":
+            # Ensure booking history is updated when showing manage step
+            self.root.after(100, self.update_booking_history)
+        elif step_name == "movies":
+            # Update movie display to show current seat availability
+            self.root.after(100, self.update_movies_display)
+
+    def run(self):
+        """Start the GUI application"""
+        self.movies_frame.pack(fill=tk.BOTH, expand=True)
+        self.root.mainloop()
+
+
+# Run
+if __name__ == "__main__":
+    app = MovieBooking()
+    app.run()
+
